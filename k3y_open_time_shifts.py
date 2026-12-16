@@ -1,11 +1,9 @@
 import requests
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import json
 import logging
 import argparse
-from bs4 import BeautifulSoup
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 # USING argparse
 # options:
@@ -15,7 +13,7 @@ from zoneinfo import ZoneInfo
 #   --area AREA           K3Y area code (e.g., 'K3Y/0').
 #   --start START         Start time of the local day (e.g., '08:00').
 #   --end END             End time of the local day (e.g., '22:00').
-# example: python k3y_open_time_slots.py --time-zone CST --area K3Y/0 --start 08:00 --end 22:00
+# example: python k3y_open_time_shifts.py --time-zone CST --area K3Y/0 --start 08:00 --end 22:00
 
 # Configure logging
 logging.basicConfig(
@@ -62,7 +60,7 @@ def update_settings_from_args(settings, args):
 # Load settings from settings.json
 def load_settings():
     try:
-        with open('settings.json', 'r') as f:
+        with Path(__file__).with_name("settings.json").open(encoding="utf-8") as f:
             settings = json.load(f)
     except FileNotFoundError:
         logging.info("Loading default settings - JSON file missing")
@@ -70,221 +68,107 @@ def load_settings():
             'TIME_ZONE_ABBR': "EST",
             'K3Y_AREA': "K3Y/4",
             'LOCAL_DAY_START': "07:00 AM",
-            'LOCAL_DAY_END': "10:00 PM"
+            'LOCAL_DAY_END': "11:00 PM"
         }
     
     logging.info("Settings loaded")
     return settings
 
-# Convert local time to UTC using the time zone offset
-def convert_to_utc(local_time_str, time_zone_abbr):
-    if time_zone_abbr not in VALID_TIME_ZONES:
-        raise ValueError(f"Invalid TIME_ZONE '{time_zone_abbr}'. Must be one of: {', '.join(VALID_TIME_ZONES)}")
-    
-    today = datetime.now()  # Get today's date
-    local_hour, local_minute = map(int, local_time_str.split(":"))  # Parse the local time
-
-    # Get the time zone offset
-    offset = timedelta(hours=VALID_TIME_ZONES[time_zone_abbr])
-    
-    # Create the local datetime object
-    local_dt = datetime(
-        year=today.year, month=today.month, day=today.day,
-        hour=local_hour, minute=local_minute
-    )
-
-    # Convert to UTC by subtracting the offset
-    utc_dt = local_dt - offset
-    utc_time = utc_dt.strftime("%H:%M")  # Return time in HH:MM format
-    return utc_time
-
-# Convert UTC time to local time using the time zone offset
-def convert_to_local(utc_time_str, time_zone_abbr):
-    if time_zone_abbr not in VALID_TIME_ZONES:
-        raise ValueError(f"Invalid TIME_ZONE '{time_zone_abbr}'. Must be one of: {', '.join(VALID_TIME_ZONES)}")
-    
-    try:
-        utc_time = datetime.strptime(utc_time_str, "%H:%M")  # Parse UTC time
-        offset = timedelta(hours=VALID_TIME_ZONES[time_zone_abbr])  # Get the time zone offset
-        local_time = utc_time + offset  # Apply the offset to get local time
-        local_time_str = local_time.strftime("%I:%M %p")  # Return time in 12-hour format
-        return local_time_str
-    except ValueError:
-        return None
-
-# Fetch K3Y data from Github (or local override)
-def fetch_k3y_data(area):
-    logging.info(f"Fetching data  {datetime.now(ZoneInfo('America/New_York')):%Y-%m-%d %H:%M:%S %Z}")
-    update_info = None
-
-    GITHUB_SCHEDULE_URL = (
-        "https://raw.githubusercontent.com/MarkCruse/"
-        "k3y-schedule-updater/main/data/schedule-cache.json"
-    )
-
-    local_path = None
-    #local_path = Path("../k3y-schedule-updater/data/schedule-cache.json")  #uncomment to process local file and for testing
-
-    # --- Temporary local override ---
-    if local_path and local_path.exists():
-        logging.info("Using local schedule-cache.json")
-        with local_path.open("r", encoding="utf-8") as f:
-            data = json.load(f)
-    else:
-        logging.info("Fetching schedule-cache.json from GitHub")
-        resp = requests.get(GITHUB_SCHEDULE_URL, timeout=20)
-        resp.raise_for_status()
-        data = resp.json()
-
-    records = data["records"]
-    generated_utc = data.get("generated_utc")
-
-    update_info = generated_utc
-
-    rows = [
-        (
-            d["session_date"],
-            d["utc_start"],
-            d["utc_end"],
-            d["k3y_area"],
-        )
-        for d in records
-    ]
-
-    logging.info(
-        f"Found {len(rows)} in the json data"
-        + (f" (cache generated {generated_utc} UTC)" if generated_utc else "")
-    )
-    with open("output.txt", "w", encoding="utf-8") as f:
-        for row in rows:
-            f.write(", ".join(str(x) for x in row) + "\n")
-    return rows, update_info
+URL = "https://raw.githubusercontent.com/MarkCruse/k3y-schedule-updater/main/data/schedule-cache.json"
+HOUR = timedelta(hours=1)
+UTC = timezone.utc
 
 
-# Generate a list of full hour time slots between start_time and end_time
-def generate_hours(start_time, end_time):
-    start = datetime.strptime(start_time, "%H:%M")  # Convert start time to datetime object
-    end = datetime.strptime(end_time, "%H:%M")  # Convert end time to datetime object
-    hours = []
+def fetch_k3y_data(area=None):
+    # Download the entire schedule once so area changes can reuse it.
+    response = requests.get(URL, timeout=20)
+    response.raise_for_status()
+    payload = response.json()
+    rows = [(r["session_date"], r["utc_start"], r["utc_end"], r["k3y_area"])
+            for r in payload["records"]]
+    return rows, payload["generated_utc"]
 
-    # If the end time is earlier than the start time, adjust to span the next day
-    if end < start:
-        end += timedelta(days=1)
 
-    # Generate hourly slots
-    current = start
-    while current < end:
-        hours.append(current.strftime("%H:00"))  # Append each full hour
-        current += timedelta(hours=1)
+def hour_number(value):
+    for fmt in ("%H:%M", "%I:%M %p"):
+        try:
+            result = datetime.strptime(value.strip(), fmt)
+        except ValueError:
+            continue
+        if not result.minute:
+            return result.hour
+    raise ValueError("Choose a whole hour, for example 07:00 or 07:00 AM.")
 
-    return hours
 
-# Find gaps between scheduled times based on required ranges
-def find_gaps(data, required_ranges, time_zone_abbr, area):
-    # Initialize a dictionary to track scheduled hours by date
-    daily_hours = {}
+def schedule_index(rows):
+    """Index all UTC hours intersected by [booking start, booking end)."""
+    blocked = {}
+    years = set()
+    for day, start, end, region in rows:
+        if not isinstance(region, str) or not region.strip():
+            raise ValueError("Missing K3Y area in schedule")
+        begin = datetime.strptime(f"{day} {start}", "%m/%d/%y %H:%M").replace(tzinfo=UTC)
+        finish = datetime.strptime(f"{day} {end}", "%m/%d/%y %H:%M").replace(tzinfo=UTC)
+        if begin.month != 1 or begin == finish:
+            raise ValueError(f"Unexpected booking on {day}: {start} to {end}")
+        years.add(begin.year)
+        if finish < begin:
+            finish += timedelta(days=1)
+        occupied = blocked.setdefault(region.strip().upper(), set())
+        cursor = begin.replace(minute=0)
+        while cursor < finish:
+            occupied.add(cursor)
+            cursor += HOUR
+    if len(years) != 1:
+        raise ValueError("Expected one January schedule. Check the GitHub cache.")
+    return years.pop(), blocked
 
-    # Update daily hours with scheduled slots
-    for date, start, end, k3y_area in data:
-        if area in k3y_area:  # Filter by the selected area
-            if date not in daily_hours:
-                daily_hours[date] = set()
-            hours = generate_hours(start, end)  # Generate blocked hours
-            daily_hours[date].update(hours)
 
+def find_gaps(index, area, zone, start, end, now=None):
+    year, blocked = index
+    now = datetime.now(UTC) if now is None else now.astimezone(UTC)
+    if (now.month == 12 and year != now.year + 1) or (now.month == 1 and year != now.year):
+        raise ValueError(f"Cache contains January {year}. Waiting for the current event schedule.")
+    first, last = hour_number(start), hour_number(end)
+    if first == last:
+        raise ValueError("Please select different start and end hours.")
+    offset = timezone(timedelta(hours=VALID_TIME_ZONES[zone]))
+    busy = blocked.get(area.strip().upper(), set())
+    cursor = datetime(year, 1, 2, tzinfo=UTC)
+    stop = datetime(year, 2, 1, tzinfo=UTC)
     gaps = []
-
-    # Iterate over each date and find open slots
-    for date, scheduled_hours in daily_hours.items():
-        full_day_schedule = set(generate_hours("00:00", "23:00"))  # Full 24-hour schedule
-        open_slots = full_day_schedule - scheduled_hours  # Find open slots
-
-        # Check if open slots overlap with required ranges
-        for start, end in required_ranges:
-            for hour in generate_hours(start, end):
-                if hour in open_slots:
-                    start_time = datetime.strptime(hour, "%H:%M")
-                    end_time = start_time + timedelta(hours=1)  # Calculate end time
-                    gap_start_local = convert_to_local(hour, time_zone_abbr)  # Convert to local time
-                    gap_end_local = convert_to_local(end_time.strftime("%H:%M"), time_zone_abbr)  # Convert to local time
-
-                    gap_label = f"Open Slot ({time_zone_abbr})"
-                    gaps.append({
-                        "Date": f"{date}",
-                        "Open Slot (UTC)": f"{hour} - {end_time.strftime('%H:%M')} UTC",
-                        gap_label: f"{gap_start_local} - {gap_end_local}"
-                    })
-    
-    logging.info(f"Found {len(gaps)} open slots for area {area}")
-
-     # Sort gaps by date and time
-    gaps.sort(key=lambda x: (x['Date'], datetime.strptime(x['Open Slot (UTC)'].split(' ')[0], "%H:%M")))
+    while cursor < stop:
+        local = cursor.astimezone(offset)
+        if (cursor >= now and cursor not in busy
+                and (local.hour - first) % 24 < (last - first) % 24):
+            gaps.append({
+                "Date": cursor.strftime("%m/%d/%y"),
+                "Open Slot (UTC)": f"{cursor:%H:%M} - {cursor + HOUR:%H:%M} UTC",
+                f"Open Slot ({zone})": f"{local:%I:%M %p} - {local + HOUR:%I:%M %p}",
+            })
+        cursor += HOUR
     return gaps
 
-# Main function to find open time slots for the specified time ranges
+
 def get_open_slots(area, time_zone_abbr, local_day_start, local_day_end):
-    #, url='https://www.skccgroup.com/k3y/slot_list.php'):
-    #data, update_info = fetch_k3y_data(url, area)  # Fetch K3Y data from the website
-    data, update_info = fetch_k3y_data(area)  # Fetch K3Y data from the website
-    required_ranges = [(convert_to_utc(local_day_start, time_zone_abbr), 
-                       convert_to_utc(local_day_end, time_zone_abbr))]  # Required time range in UTC
-    gaps = find_gaps(data, required_ranges, time_zone_abbr, area)  # Find gaps in the data
-    logging.info(f"Open slots are in: {local_day_start} - {local_day_end} {time_zone_abbr}")
+    rows, stamp = fetch_k3y_data(area)
+    return find_gaps(schedule_index(rows), area, time_zone_abbr,
+                     local_day_start, local_day_end), stamp
 
-    return gaps, update_info
 
-# Main function to_new(area, time_zone_abbr, local_day_start, local_day_end, url='https://www.skccgroup.com/k3y/slot_list.php'):
-    # data, update_info = fetch_k3y_data(area)  # Fetch K3Y data from the website
-    # required_ranges = [(convert_to_utc(local_day_start, time_zone_abbr), 
-    #                    convert_to_utc(local_day_end, time_zone_abbr))]  # Required time range in UTC
-    # gaps = find_gaps(data, required_ranges, time_zone_abbr, area)  # Find gaps in the data
-    # return gaps, update_info
+def format_slot(gap, zone):
+    start = datetime.strptime(gap["Date"] + " " + gap["Open Slot (UTC)"][:5],
+                              "%m/%d/%y %H:%M").replace(tzinfo=UTC)
+    local = start.astimezone(timezone(timedelta(hours=VALID_TIME_ZONES[zone])))
+    return (f"{start:%a %b %d}, {gap['Open Slot (UTC)']}",
+            f"{local:%a %b %d}, {gap[f'Open Slot ({zone})']} {zone}")
 
-# Command-line interface
+
 if __name__ == "__main__":
-    args = parse_args()  # Parse command-line arguments
-
-    # Only log command-line arguments if they are provided
-    if any([args.time_zone, args.area, args.start, args.end]):
-        logging.info(f"Command-line arguments: {args}")
-    
-    settings = load_settings()  # Load default settings from JSON
-    
-    # Update settings with command-line args (if provided)
-    settings = update_settings_from_args(settings, args)
-
-    gaps, update_info = get_open_slots(
-        settings['K3Y_AREA'],
-        settings['TIME_ZONE_ABBR'],
-        settings['LOCAL_DAY_START'],
-        settings['LOCAL_DAY_END']
-    )
-
-    # Print update information if available
-    if update_info:
-        print(f"\nSKCC OP Schedule last update: {update_info} \n\nOpen Slots for area {settings['K3Y_AREA']}")
-    
-    # Print results
-    if gaps:
-        print(f"\n\t {'Open Slot (UTC)'}\t\t\t\t\t\t{'Open Slot ({})'.format(settings['TIME_ZONE_ABBR'])}")
-        
-        previous_date = None
-        for gap in gaps:
-            if gap['Date'] != previous_date:
-                if previous_date is not None:
-                    print()
-                previous_date = gap['Date']
-            print(
-                f"{datetime.strptime(gap['Date'], '%m/%d/%y').strftime('%a %b %d')}, "
-                f"{gap['Open Slot (UTC)']:<22}"
-                f"convert to timezone ->   "
-                f"{datetime.strptime(gap['Date'], '%m/%d/%y').strftime('%a %b %d')}, "
-                f"{gap[f'Open Slot ({settings['TIME_ZONE_ABBR']})']} "
-                f"{settings['TIME_ZONE_ABBR']}"
-
-            )
-    else:
-        print("\nNo open slots found for the specified time range.")
-    print('\n')
-    logging.info(f"Completed processing for area {settings['K3Y_AREA']}")
-      
+    settings = update_settings_from_args(load_settings(), parse_args())
+    zone = settings["TIME_ZONE_ABBR"]
+    area = settings["K3Y_AREA"]
+    gaps, stamp = get_open_slots(area, zone, settings["LOCAL_DAY_START"], settings["LOCAL_DAY_END"])
+    print(f"{area} | GitHub cache generated {stamp} | {len(gaps)} available hours")
+    for gap in gaps:
+        print(*format_slot(gap, zone), sep="  |  ")

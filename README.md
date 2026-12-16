@@ -1,130 +1,46 @@
 # K3Y Open Session Finder
 
-[![Streamlit App](https://img.shields.io/badge/Streamlit-Live%20Demo-brightgreen?logo=streamlit)](https://k3y-open-sessions.streamlit.app/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/Python-3.10+-blue.svg)](https://www.python.org/)
-[![Contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg?style=flat)](https://github.com/MarkCruse/k3y-open-sessions/issues)
+[Open the finder](https://k3y-open-sessions.streamlit.app/) to look for available one-hour K3Y operating sessions. Your area coordinator confirms bookings.
 
-## Project Description
+## Request a session
 
-The K3Y Open Session Finder is a tool for SKCC K3Y operators to easily identify available time slots during the [SKCC Straight Key Month](https://www.skccgroup.com/k3y/k3y.php) event.  
+1. Choose your time zone, K3Y area and preferred local hours in the sidebar.
+2. Compare the UTC and local dates. For example, January 2 at 00:00 UTC is January 1 at 7 PM EST.
+3. Check the slots you want and click **Copy Selected Rows**. Copy the generated message into an email to your coordinator.
+4. To save all matching slots, click **Download table to CSV file**. The CSV includes unchecked rows.
 
-K3Y operators can select a region, adjust for their local time zone, and view open operating times within a custom time window—making it simple to find and request times to participate.
+The finder considers full hours from January 2 at 00:00 UTC through January 31 at 23:00 UTC, including that final hour. It skips hours that have already started and any hour overlapping a booking. If your area has no bookings in the snapshot, confirm availability with your coordinator.
 
-## Live Demo
+## Where the schedule comes from
 
-You can try the app instantly using the **Streamlit Cloud-hosted version** — no installation required:
+The finder reads the [GitHub schedule snapshot](https://raw.githubusercontent.com/MarkCruse/k3y-schedule-updater/main/data/schedule-cache.json). The separate [schedule updater](https://github.com/MarkCruse/k3y-schedule-updater) checks hourly December 15–31 and every 15 minutes in January, Eastern time. It publishes changes only. The timestamp shows when the snapshot was generated, so it can stay unchanged across several checks.
 
-**[Launch the K3Y Open Session Finder](https://k3y-open-sessions.streamlit.app/)**
+Streamlit caches the download for up to ten minutes. **Refresh Data** requests the GitHub snapshot again. It does not trigger the schedule updater.
 
-This hosted version offers the full feature set, including time zone selection, area filtering, session copying, and CSV export — all accessible from any modern web browser. Preferences and filters cannot be saved in the live demo. They will reset to default values each time the app is restarted.
+## Run locally
 
-## Features
+Use Python 3.12 from the repository root.
 
-- **Time Zone Selection**: Choose the appropriate time zone.
-- **Select K3Y Area**: Focus on a specific operating region.
-- **View Available Time Slots**: Display open operating times based on your selected criteria.
-- **Save Settings**: Save your time zone, K3Y area, and time range preferences for future use.
-- **Copy Selected Rows**: Copy selected time slots to your clipboard—perfect for pasting into an email or web form when requesting an operating time.
-- **CSV Export**: Download the filtered time slots as a CSV file for offline use or sharing.
-
-
-## Installation
-
-To get started with K3Y Open Session Finder:
-
-1. Clone this repository:
-   ```bash
-   git clone https://github.com/MarkCruse/k3y-open-sessions.git
-   cd k3y-open-sessions
-2. (Optional) Create and activate a virtual environment:
-   ```bash
-   python -m venv .venv
-   source .venv/bin/activate  # On Windows, use .venv\Scripts\activate
-   ```
-3. Install the required dependencies:
-   ```bash
-   pip install streamlit requests beautifulsoup4
-    ```
-4. (Optional) Save the environment
-   ```bash
-   pip freeze > requirements.txt
-   ```  
-
-## How to Use
-### Streamlit UI
-Launch the web interface:
-   ```bash
-   streamlit run dashboard.py
-   ```
-   In the sidebar you can:
-   - Select your time zone
-   - Choose a K3Y area
-   - Define your preferred operating hours
-   - View and export open slots
-   - Copy selected rows to clipboard
-   - Save your settings for future use
-
-## Command-Line Interface
-Run with saved settings:
-   ```bash
-   python k3y_open_time_slots.py
-   ```
-Run with custom parameters:
-   ```bash
-   python k3y_open_time_slots.py --time-zone CST --area K3Y/0 --start 08:00 --end 22:00
-   ```
-   **Command-line options**:
-   ```bash
-      -h, --help              show this help message and exit  
-      --time-zone TIME_ZONE   Time zone abbreviation (e.g., 'EST','CST','PST')   
-      --area AREA           K3Y area code (e.g., 'K3Y/0')  
-      --start START         Start time of the local day (e.g., '08:00')  
-      --end END             End time of the local day (e.g., '22:00')  
-   ```
-
-## Configuration File
-Preferences are saved in a settings.json file:
-
-   ```json
-   {
-       "TIME_ZONE_ABBR": "CST",
-       "K3Y_AREA": "K3Y/0",
-       "LOCAL_DAY_START": "08:00",
-       "LOCAL_DAY_END": "22:00"
-   }
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m unittest -v test_open_slots
+python -m streamlit run dashboard.py
 ```
-You can edit this file manually or save your selections via the Streamlit UI.
 
-## Code Structure
+For terminal output, run the following command.
 
-### ```k3y_open_time_slots.py```  
-This is the core logic script that:  
-- Loads settings from a ```settings.json``` file
-- Converts UTC to view local times
-- Scrapes the K3Y Operator Schedule from the SKCC website
-- Identifies and prints open slots
-- Supports both command-line Streamlit usage
+```bash
+python k3y_open_time_shifts.py --time-zone EST --area K3Y/4 --start 07:00 --end 23:00
+```
 
-### ```dashboard.py```
-This is the Streamlit interface that:
-   - Provides an intuitive user interface
-   - Offers time zone and area selectors
-   - Displays an interactive table of open slots
-   - Includes options to export, copy, and save data
-   - Uses caching to reduce unnecessary data fetching
+The defaults in `settings.json` apply when the app starts. Sidebar selections apply to the current session. The finder needs internet access to retrieve the schedule.
 
-## Requirements
-- ```streamlit```
-- ```requests```
-- ```beautifulsoup4```
+## December checklist for maintainers
 
-## Contributing
-
-Contributions are welcome!
-
-If you'd like to help improve the K3Y Open Session Finder, please see the [CONTRIBUTING.md](CONTRIBUTING.md) file for guidelines on how to get started.
-
-
-## License
-This project is licensed under the MIT License. See the ```LICENSE``` file for details.
+- Starting December 15, confirm the GitHub snapshot contains dates for the following January. The finder derives the event year from those dates. No annual year edit is needed while the event dates and data format stay the same.
+- If the year warning appears, inspect the upstream schedule dates first. In December the finder expects next January. In January it expects the current year.
+- Confirm the event boundaries in `k3y_open_time_shifts.py` still match the published event. Run the unit tests above.
+- Run the app locally. Switch areas and time zones, check a UTC midnight conversion, generate a request and download the CSV.
+- After deploying, repeat those checks on Streamlit Community Cloud. The entry point is `dashboard.py` on branch `main` of `MarkCruse/k3y-open-sessions`.

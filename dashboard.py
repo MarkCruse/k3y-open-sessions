@@ -1,14 +1,10 @@
+from datetime import datetime
 import streamlit as st
 import csv
 import io
-import json
-import time
-from datetime import datetime, timedelta, timezone
-# from k3y_open_time_shifts import (
-#     load_settings, convert_to_utc, convert_to_local,
-#     fetch_k3y_data, find_gaps, get_open_slots, VALID_TIME_ZONES
+import hashlib
 from k3y_open_time_shifts import (
-    load_settings, get_open_slots, VALID_TIME_ZONES
+    load_settings, fetch_k3y_data, schedule_index, find_gaps, format_slot, VALID_TIME_ZONES
 )
 
 # Page configuration
@@ -99,28 +95,8 @@ def render_results_table(gaps, selected_tz, key):
         st.info("No gaps found for selected time range!")
         return [], [], local_col
 
-    offset_hours = VALID_TIME_ZONES[selected_tz]
-    today_utc = datetime.now(timezone.utc).date()
-
     for gap in gaps:
-        if "Open Slot (UTC)" not in gap:
-            continue
-
-        gap_date_utc = datetime.strptime(gap["Date"], "%m/%d/%y").date()
-        if gap_date_utc < today_utc:
-            continue
-
-        session_utc = f"{datetime.strptime(gap['Date'], '%m/%d/%y').strftime('%a %b %d,')} {gap['Open Slot (UTC)']}"
-
-        try:
-            utc_start_str, utc_end_str = gap["Open Slot (UTC)"].replace(" UTC", "").split(" - ")
-            start_local = datetime.strptime(f"{gap['Date']} {utc_start_str}", "%m/%d/%y %H:%M") + timedelta(hours=offset_hours)
-            end_local = datetime.strptime(f"{gap['Date']} {utc_end_str}", "%m/%d/%y %H:%M") + timedelta(hours=offset_hours)
-            local_str = f"{start_local.strftime('%a %b %d, %I:%M %p')} - {end_local.strftime('%I:%M %p')} {selected_tz}"
-        except Exception as e:
-            local_str = "Error converting time"
-            st.warning(f"Failed to convert time for {gap['Date']}: {str(e)}")
-
+        session_utc, local_str = format_slot(gap, selected_tz)
         gaps_data.append({
             "Select Time Slot": False,
             "Session (UTC)": session_utc,
@@ -148,6 +124,7 @@ def render_results_table(gaps, selected_tz, key):
                 width=240
             )
         },
+        disabled=["Session (UTC)", local_col],
         num_rows="fixed",
         hide_index=True,
         key=key
@@ -188,74 +165,44 @@ def handle_data_actions(edited_df, gaps_data, local_col):
         help="Download all open sessions for the selected settings to a CSV file."
     )
 
-# Cache settings
+# Cache the source, never time-dependent availability or failed responses.
 @st.cache_data(ttl=600)
-def get_settings():
-    if 'settings' in st.session_state:
-        return st.session_state.settings
-    else:
-        return initialize_settings()
+def cached_schedule():
+    rows, stamp = fetch_k3y_data()
+    return schedule_index(rows), stamp
 
-# Cache open slots
-@st.cache_data(ttl=600)
-def get_cached_open_slots(timezone, area, start_local_str, end_local_str):
-    try:
-        with st.spinner("Fetching open slots..."):
-            return get_open_slots(
-                area=area,
-                time_zone_abbr=timezone,
-                local_day_start=start_local_str,
-                local_day_end=end_local_str
-            )
-    except Exception as e:
-        st.error(f"Error fetching data: {str(e)}")
-        return [], None
 
-# Initialize session state
 initialize_settings()
-settings = st.session_state.settings
-if "editor_key" not in st.session_state:
-    st.session_state.editor_key = "editable_gaps_0"
+selected_tz, selected_area, day_start, day_end = render_settings_sidebar()
+st.title("K3Y Open Session Finder")
+if st.button("🔄 Refresh Data", help="Reload the latest schedule"):
+    cached_schedule.clear()
 
-# Main flow
-selected_tz, selected_area, selected_day_start_str, selected_day_end_str = render_settings_sidebar()
-st.title(f"K3Y Open Session Finder")
+try:
+    index, stamp = cached_schedule()
+    gaps = find_gaps(index, selected_area, selected_tz, day_start, day_end)
+except Exception as exc:
+    st.error(f"Could not list open sessions. {exc}")
+    st.stop()
 
-refresh = st.button("🔄 Refresh Data", help="Refresh data from the server.")
-if refresh:
-    get_cached_open_slots.clear()
-    msg_container = st.empty()
-    msg_container.success("Data refreshed!")
-    time.sleep(1)
-    msg_container.empty()
-    key_id = int(st.session_state.editor_key.split("_")[-1])
-    st.session_state.editor_key = f"editable_gaps_{key_id + 1}"
+try:
+    updated = datetime.strptime(stamp, "%Y-%m-%d @ %H:%M:%SZ")
+    update_text = f"Schedule last updated {updated:%B %d, %Y at %H:%M} UTC"
+except (ValueError, TypeError):
+    update_text = "Schedule update time unavailable"
 
-gaps, update_info = get_cached_open_slots(
-    timezone=selected_tz,
-    area=selected_area,
-    start_local_str=selected_day_start_str,
-    end_local_str=selected_day_end_str
+st.caption(f"**January {index[0]} · {update_text}**")
+st.caption(
+    "Schedule checked hourly December 15–31 and every 15 minutes in January. "
+    "Availability is subject to confirmation by your area coordinator."
 )
+if selected_area not in index[1]:
+    st.warning(f"No bookings for {selected_area} in the current schedule. Confirm availability with your coordinator.")
 
-if update_info:
-    update_text = ''
-    update_text = update_info.replace('(Update:', '').replace(')', '').strip()
-    st.markdown(
-        f"""
-        <div style="font-family: system-ui, sans-serif; font-size:12px; font-weight:500;">
-            <p style="margin-bottom: 0;">
-                SKCC Op Schedule Calendar last update: <strong>&nbsp; {update_text}</strong>
-            </p>
-            <div style="height:20px;"></div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-edited_df, gaps_data, local_col = render_results_table(gaps, selected_tz, st.session_state.editor_key)
-
-
+# Keep checkbox selections tied to the same area and rows.
+identity = (selected_area, selected_tz, day_start, day_end, gaps)
+key = hashlib.sha256(repr(identity).encode()).hexdigest()
+edited_df, gaps_data, local_col = render_results_table(gaps, selected_tz, key)
 if gaps_data:
     handle_data_actions(edited_df, gaps_data, local_col)
 
