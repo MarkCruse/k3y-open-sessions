@@ -193,7 +193,6 @@ except (ValueError, TypeError):
 
 st.caption(f"**January {index[0]} · {update_text}**")
 st.caption(
-    "Schedule checked hourly December 15–31 and every 15 minutes in January. "
     "Availability is subject to confirmation by your area coordinator."
 )
 if selected_area not in index[1]:
