@@ -58,6 +58,7 @@ export default function(component) {
   const headings = root.querySelector(".headings");
   const count = root.querySelector(".count");
   const status = root.querySelector(".status");
+  root.querySelector(".schedule-stamp").textContent = data.scheduleText || "";
   const only = root.querySelector(".only");
   const clear = root.querySelector(".clear");
   const copy = root.querySelector(".copy");
