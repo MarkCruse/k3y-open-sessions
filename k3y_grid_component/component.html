@@ -1,0 +1,30 @@
+<section class="finder" aria-label="K3Y open session finder">
+  <div class="legend" aria-label="Availability legend">
+    <span><i class="key open"></i>Open</span>
+    <span><i class="key busy"></i>Booked</span>
+    <span><i class="key selected">✓</i>Selected</span>
+    <span><i class="key outside"></i>Outside event</span>
+    <span class="past-key"><i class="key past"></i>Past</span>
+    <span class="status" aria-live="polite"></span>
+  </div>
+  <div class="layout">
+    <div class="grid-scroll" tabindex="0" aria-label="Scrollable hourly availability grid">
+      <table class="grid"></table>
+    </div>
+    <aside class="sessions" aria-label="Available sessions">
+      <div class="summary">
+        <div class="actions">
+          <button class="clear" type="button" title="Clear selections for the displayed K3Y area">Clear All Selections</button>
+          <button class="copy" type="button" title="Copy selected sessions for your area coordinator">Copy Selected</button>
+          <span class="copy-message" role="status" aria-live="polite"></span>
+          <small class="notice">Availability is subject to confirmation by your area coordinator.</small>
+        </div>
+        <strong class="count" aria-live="polite"></strong>
+        <label class="only-label"><input class="only" type="checkbox"> Show selected only</label>
+        <div class="headings"></div>
+      </div>
+      <textarea class="copy-fallback" readonly hidden aria-label="Selected sessions text"></textarea>
+      <div class="session-list"></div>
+    </aside>
+  </div>
+</section>
