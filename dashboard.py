@@ -70,7 +70,6 @@ st.markdown(
     .stDownloadButton button, .stButton button { white-space: nowrap; }
     .event-header { display: flex; align-items: baseline; gap: 1rem; }
     .event-header .eyebrow { margin: 0; flex-shrink: 0; }
-    .stApp .schedule-footer { margin: .45rem 0 0 !important; color: #aebdcd; font-size: 12px; line-height: 1.35; }
     @media (max-width: 700px) {
       .block-container { padding: .55rem .55rem 1.5rem; }
       [data-testid="stHorizontalBlock"] { flex-wrap: wrap; }
@@ -267,6 +266,7 @@ if removed:
 event_start, event_end = event_bounds(event_year)
 payload = {
     "eventYear": event_year,
+    "scheduleText": schedule_text,
     "nowMs": int(now.timestamp() * 1000),
     "area": area,
     "zone": zone,
@@ -295,4 +295,3 @@ if False:
         help="Download all open sessions matching the current area, zone, and hour filter.",
         width="content",
     )
-st.markdown(f'<p class="schedule-footer">{schedule_text}</p>', unsafe_allow_html=True)
