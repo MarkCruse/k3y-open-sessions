@@ -66,6 +66,7 @@ export default function(component) {
   const fallback = root.querySelector(".copy-fallback");
   const pastKey = root.querySelector(".past-key");
   const booked = data.booked || {};
+  const highlighted = new Set(data.highlighted || []);
   const valid = new Set(data.available || []);
   let allSelections = data.selections || {};
   let chosen = new Set((allSelections[data.area] || []).filter(value => valid.has(value)));
@@ -177,6 +178,7 @@ export default function(component) {
         } else {
           const marker = document.createElement("span");
           marker.className = kind;
+          if (kind === "busy" && highlighted.has(iso)) marker.classList.add("call-highlight");
           marker.title = description;
           marker.setAttribute("role", "img");
           marker.setAttribute("aria-label", description);
