@@ -6,6 +6,7 @@ from k3y_open_time_shifts import (
     find_gaps,
     format_slot,
     format_request,
+    matching_booking_hours,
     parse_schedule_payload,
     reconcile_selection,
     schedule_index,
@@ -91,6 +92,16 @@ class Availability(unittest.TestCase):
         mapped = booking_hours(schedule_index(rows), "K3Y/4")
         self.assertEqual(mapped["2027-01-05T10:00:00Z"], ["N8KR", "W1DV"])
         self.assertEqual(mapped["2027-01-05T11:00:00Z"], ["N8KR"])
+
+    def test_matching_booking_hours_uses_full_callsigns(self):
+        booked = {
+            "2027-01-05T10:00:00Z": ["N8KR", "KC4NO"],
+            "2027-01-05T11:00:00Z": ["N8KR"],
+            "2027-01-05T12:00:00Z": ["KC4NOL"],
+        }
+        self.assertEqual(matching_booking_hours(booked, "  kc4no "), {"2027-01-05T10:00:00Z"})
+        self.assertEqual(matching_booking_hours(booked, "KC4N"), set())
+        self.assertEqual(matching_booking_hours(booked, " "), set())
 
     def test_area_selection_keys_are_isolated(self):
         self.assertNotEqual(selection_key(2027, "K3Y/4"), selection_key(2027, "K3Y/5"))

@@ -28,6 +28,7 @@ button, input, textarea { font: inherit; }
 .grid .open:hover { background: #acf1dc; }
 .grid .open:focus-visible, .grid .selected:focus-visible { outline: 2px solid #02a783; outline-offset: -2px; }
 .grid .busy { cursor: help; }
+.grid .busy.call-highlight { outline: 2px solid #4aa3ff; outline-offset: -2px; }
 .sessions { overflow: visible; }
 .session-list { max-height: 65vh; overflow-y: auto; }
 .summary { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; padding: 10px 0 0; background: #1d2735; border-radius: 8px 8px 0 0; }

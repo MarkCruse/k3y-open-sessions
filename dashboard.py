@@ -16,6 +16,7 @@ from k3y_open_time_shifts import (
     format_slot,
     hour_number,
     load_settings,
+    matching_booking_hours,
     reconcile_selection,
     schedule_index,
 )
@@ -264,6 +265,7 @@ if removed:
     )
 
 event_start, event_end = event_bounds(event_year)
+booked_hours = booking_hours(index, area)
 payload = {
     "eventYear": event_year,
     "scheduleText": schedule_text,
@@ -276,7 +278,8 @@ payload = {
     "rowHeight": row_height,
     "eventStartMs": int(event_start.timestamp() * 1000),
     "eventEndMs": int(event_end.timestamp() * 1000),
-    "booked": booking_hours(index, area),
+    "booked": booked_hours,
+    "highlighted": sorted(matching_booking_hours(booked_hours, st.query_params.get("call", ""))),
     "available": sorted(valid),
 }
 session_grid(

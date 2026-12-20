@@ -172,6 +172,17 @@ def booking_hours(index, area):
     }
 
 
+def matching_booking_hours(booked, call):
+    """Find booked UTC hours containing an exact, case-insensitive callsign."""
+    needle = call.strip().casefold()
+    if not needle:
+        return set()
+    return {
+        hour for hour, callsigns in booked.items()
+        if any(callsign.casefold() == needle for callsign in callsigns)
+    }
+
+
 def available_hours(index, area, now=None):
     """Return every currently selectable UTC hour in the event."""
     year, blocked = index
